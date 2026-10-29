@@ -8,9 +8,19 @@ import {
 } from "@t3tools/contracts";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
+  parseKeybindingShortcut,
   parseKeybindingWhenExpression,
   US_SHIFTED_TO_UNSHIFTED_KEYS,
 } from "@t3tools/shared/keybindings";
+import {
+  getKeyboardLayout,
+  keyCodeForKey,
+  type KeyboardLayout,
+  type LocalizedKeybindingShortcut,
+  localizeKeybindingShortcut,
+  physicalShortcutKey,
+  shortcutKeyCode,
+} from "@t3tools/shared/keyboardLayout";
 
 import { shortcutKeyFromEvent } from "../../keybindings";
 import { isMacPlatform } from "../../lib/utils";
@@ -45,6 +55,8 @@ export interface KeybindingRow {
   readonly id: string;
   readonly command: KeybindingCommand;
   readonly key: string;
+  readonly pressedKey: string;
+  readonly displayShortcut: LocalizedKeybindingShortcut;
   readonly when: string;
   readonly source: KeybindingSource;
   readonly defaultKey: string | null;
@@ -177,16 +189,37 @@ function conflictsWithWhen(leftWhen: string, rightWhen: string): boolean {
   return leftWhen.length === 0 || rightWhen.length === 0 || leftWhen === rightWhen;
 }
 
+function pressedShortcutInput(shortcut: KeybindingShortcut, layout: KeyboardLayout): string {
+  const localized = localizeKeybindingShortcut(shortcut, layout);
+  return shortcutToKeybindingInput({
+    ...localized,
+    key: physicalShortcutKey(localized.key, layout),
+  });
+}
+
+function pressedKeybindingInput(key: string, layout: KeyboardLayout | null): string {
+  if (layout === null) return key;
+  const shortcut = parseKeybindingShortcut(key);
+  return shortcut ? pressedShortcutInput(shortcut, layout) : key;
+}
+
+/** Compares the physical keys pressed, so `mod+ö` conflicts with `mod+[` on German. */
 export function keybindingConflictLabels(
   rows: ReadonlyArray<KeybindingRow>,
-  input: { readonly rowId: string; readonly key: string; readonly when: string },
+  input: {
+    readonly rowId: string;
+    readonly key: string;
+    readonly when: string;
+    readonly layout?: KeyboardLayout | null;
+  },
 ): ReadonlyArray<string> {
   if (input.key.trim().length === 0) return [];
+  const pressedKey = pressedKeybindingInput(input.key, input.layout ?? null);
   const conflicts: Array<string> = [];
   for (const candidate of rows) {
     if (
       candidate.id !== input.rowId &&
-      candidate.key === input.key &&
+      candidate.pressedKey === pressedKey &&
       conflictsWithWhen(candidate.when, input.when)
     ) {
       conflicts.push(commandLabel(candidate.command));
@@ -242,6 +275,7 @@ export function groupKeybindingRows(
 
 export function buildKeybindingRows(
   keybindings: ResolvedKeybindingsConfig,
+  layout: KeyboardLayout | null = null,
 ): ReadonlyArray<KeybindingRow> {
   const rowsById = new Map<string, KeybindingRow>();
   for (const binding of keybindings) {
@@ -253,6 +287,10 @@ export function buildKeybindingRows(
       id,
       command: binding.command,
       key,
+      pressedKey: layout ? pressedShortcutInput(binding.shortcut, layout) : key,
+      displayShortcut: layout
+        ? localizeKeybindingShortcut(binding.shortcut, layout)
+        : binding.shortcut,
       when,
       source: sourceForBinding(binding),
       defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
@@ -268,6 +306,7 @@ export function buildKeybindingRows(
       rowId: row.id,
       key: row.key,
       when: row.when,
+      layout,
     });
     return conflicts.length > 0
       ? Object.assign({}, row, { conflicts: [...new Set(conflicts)].toSorted() })
@@ -283,12 +322,22 @@ export function buildKeybindingRows(
   return rowsWithConflicts;
 }
 
+/** One character searches by key, like a click on the drawn keyboard; anything longer searches text. */
 export function filterKeybindingRows(
   rows: ReadonlyArray<KeybindingRow>,
   query: string,
+  layout: KeyboardLayout = getKeyboardLayout("generic"),
 ): ReadonlyArray<KeybindingRow> {
   const normalizedQuery = query.trim().toLowerCase();
   if (normalizedQuery.length === 0) return rows;
+  if (normalizedQuery.length === 1) {
+    const code = keyCodeForKey(normalizedQuery, layout);
+    return rows.filter(
+      (row) =>
+        row.binding.shortcut.key === normalizedQuery ||
+        (code !== null && shortcutKeyCode(row.binding.shortcut, layout) === code),
+    );
+  }
   return rows.filter((row) => {
     return (
       row.command.toLowerCase().includes(normalizedQuery) ||

@@ -57,6 +57,32 @@ export const DiffLayout = Schema.Literals(["stacked", "split"]);
 export type DiffLayout = typeof DiffLayout.Type;
 const DEFAULT_DIFF_LAYOUT: DiffLayout = "stacked";
 
+// Figma's layout list, Generic first; the per-layout data lives in @t3tools/shared/keyboardLayout.
+export const KeyboardLayoutId = Schema.Literals([
+  "generic",
+  "chinese",
+  "danish",
+  "finnish",
+  "french",
+  "german",
+  "italian",
+  "japanese",
+  "korean",
+  "norwegian",
+  "portuguese",
+  "spanish",
+  "spanish-latin-america",
+  "swedish",
+  "uk-mac",
+  "uk-pc",
+  "us-dvorak",
+  "us-qwerty",
+]);
+export type KeyboardLayoutId = typeof KeyboardLayoutId.Type;
+
+export const KeyboardLayoutPrompt = Schema.Literals(["pending", "dismissed", "resolved"]);
+export type KeyboardLayoutPrompt = typeof KeyboardLayoutPrompt.Type;
+
 export const SidebarProjectSortOrder = Schema.Literals(["updated_at", "created_at", "manual"]);
 export type SidebarProjectSortOrder = typeof SidebarProjectSortOrder.Type;
 export const DEFAULT_SIDEBAR_PROJECT_SORT_ORDER: SidebarProjectSortOrder = "updated_at";
@@ -467,6 +493,11 @@ export const ClientSettingsSchema = Schema.Struct({
   composerRichTextEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sendShortcut: Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("enter")),
+  ),
+  keyboardLayout: KeyboardLayoutId.pipe(Schema.withDecodingDefault(Effect.succeed("generic"))),
+  // "resolved" once the user picks a layout or dismisses the Settings callout; it never returns.
+  keyboardLayoutPrompt: KeyboardLayoutPrompt.pipe(
+    Schema.withDecodingDefault(Effect.succeed("pending")),
   ),
   followUpBehavior: Schema.Literals(["queue", "steer"]).pipe(
     Schema.withDecodingDefault(Effect.succeed("steer")),
@@ -1722,6 +1753,8 @@ export const ClientSettingsPatch = Schema.Struct({
   contextWindowMeterEnabled: Schema.optionalKey(Schema.Boolean),
   composerRichTextEnabled: Schema.optionalKey(Schema.Boolean),
   sendShortcut: Schema.optionalKey(Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"])),
+  keyboardLayout: Schema.optionalKey(KeyboardLayoutId),
+  keyboardLayoutPrompt: Schema.optionalKey(KeyboardLayoutPrompt),
   followUpBehavior: Schema.optionalKey(Schema.Literals(["queue", "steer"])),
   proactivePanelsEnabled: Schema.optionalKey(Schema.Boolean),
   showSkillsInSlashMenu: Schema.optionalKey(Schema.Boolean),

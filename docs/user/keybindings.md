@@ -108,6 +108,35 @@ Join modifiers and a key with `+`, such as `mod+shift+d` or `ctrl+l`.
 `mod` means Command on macOS and Control elsewhere. Other modifiers are
 `cmd` / `meta`, `ctrl` / `control`, `alt` / `option`, and `shift`.
 
+### Non-US keyboard layouts
+
+Shortcuts written with `[` or `]` are hard to press on many layouts. Pick your
+layout in **Settings → Keybindings → Keyboard layout**, and Command (or Control)
+shortcuts with `[` and `]` move to keys you can reach, as in Figma:
+
+| Layout                  | `[` | `]` |
+| ----------------------- | --- | --- |
+| Danish                  | `Æ` | `Ø` |
+| Finnish, Swedish        | `Ö` | `Ä` |
+| French AZERTY           | `^` | `$` |
+| German QWERTZ           | `Ö` | `Ä` |
+| Italian                 | `Ò` | `À` |
+| Norwegian               | `Ø` | `Æ` |
+| Portuguese              | `Ç` | `~` |
+| Spanish                 | `Ñ` | `Ç` |
+| Spanish (Latin America) | `{` | `}` |
+
+Other layouts, and the default Generic, keep `[` and `]`. Shortcuts with Option
+or an explicit `ctrl` keep their keys. Settings shows the keys to press, while
+the file keeps `[` and `]`. To use another key, bind it directly, such as
+`mod+ü`.
+
+The setting doesn't follow your system input source. Until you pick a layout,
+T3 Code suggests the one your keyboard looks like when it would change your
+shortcuts: it asks once after setup, and Settings offers it too. Once you pick
+any layout, including Generic, it stops suggesting. Detection needs the desktop
+app or a Chromium-based browser.
+
 ## When conditions
 
 Available context keys are `terminalFocus`, `terminalOpen`, `previewFocus`,
@@ -158,6 +187,8 @@ field gets its own undo back. Terminals always keep their native shortcut.
 
 `navigation.back` (`mod+[` by default) and `navigation.forward` (`mod+]`) move
 through the pages you have visited, like a browser's back and forward buttons.
+With a [non-US keyboard layout](#non-us-keyboard-layouts) selected, they use
+that layout's keys, such as `⌘Ö` and `⌘Ä` on German.
 
 `chat.new` may ask you to choose a project when there is more than one.
 `chat.newLocal` skips that chooser. Both use your

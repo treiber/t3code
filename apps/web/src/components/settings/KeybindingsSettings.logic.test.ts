@@ -4,11 +4,13 @@ import {
   compileResolvedKeybindingsConfig,
   parseKeybindingShortcut,
 } from "@t3tools/shared/keybindings";
+import { getKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 
 import { resolveShortcutCommand } from "../../keybindings";
 
 import {
   buildKeybindingRows,
+  filterKeybindingRows,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
   parseWhenExpressionDraft,
@@ -265,5 +267,41 @@ describe("KeybindingsSettings.logic", () => {
         when: "",
       }),
     ).toEqual(["Chat: New Local"]);
+
+    const german = getKeyboardLayout("german");
+    const navigationRows = buildKeybindingRows(
+      compileResolvedKeybindingsConfig([
+        { command: "navigation.back", key: "mod+[" },
+        { command: "chat.new", key: "mod+;" },
+      ]),
+      german,
+    );
+    const backRow = navigationRows.find((row) => row.command === "navigation.back");
+    expect(backRow?.conflicts).toEqual(["Chat: New"]);
+    expect(backRow?.displayShortcut.keyLabel).toBe("Ö");
+    for (const key of ["mod+ö", "mod+[", "mod+;"]) {
+      expect(
+        keybindingConflictLabels(navigationRows, { rowId: "new", key, when: "", layout: german }),
+      ).toEqual(["Chat: New", "Navigation: Back"]);
+    }
+  });
+
+  it("searches one character by the key it is pressed on", () => {
+    const german = getKeyboardLayout("german");
+    const rows = buildKeybindingRows(
+      compileResolvedKeybindingsConfig([
+        { command: "navigation.back", key: "mod+[" },
+        { command: "chat.new", key: "mod+n" },
+        { command: "terminal.toggle", key: "mod+j" },
+      ]),
+      german,
+    );
+    const commands = (query: string) =>
+      filterKeybindingRows(rows, query, german).map((row) => row.command);
+
+    expect(commands("ö")).toEqual(["navigation.back"]);
+    expect(commands("[")).toEqual(["navigation.back"]);
+    expect(commands("n")).toEqual(["chat.new"]);
+    expect(commands("new")).toEqual(["chat.new"]);
   });
 });

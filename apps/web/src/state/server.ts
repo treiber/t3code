@@ -3,6 +3,7 @@ import {
   type EditorId,
   type EnvironmentId,
   type EnvironmentTheme,
+  type KeyboardLayoutId,
   type ServerConfig,
   type ServerConfigStreamEvent,
   type ServerLifecycleLegacyThreadMigrationPayload,
@@ -19,12 +20,14 @@ import { createServerEnvironmentAtoms } from "@t3tools/client-runtime/state/serv
 import { createOutdatedServerUpdateCommand } from "@t3tools/client-runtime/state/outdatedServerUpdate";
 import { createEnvironmentServerConfigsAtom } from "@t3tools/client-runtime/state/shell";
 import { mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
+import { getKeyboardLayout, localizeKeybindings } from "@t3tools/shared/keyboardLayout";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { isConnectedWithConfig } from "../components/settings/scopedSettings";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { selectedKeyboardLayoutIdAtom } from "../lib/keyboardLayout";
 import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
@@ -122,6 +125,7 @@ export function createShortcutKeybindingsAtom(input: {
   readonly environmentsAtom: Atom.Atom<
     ReadonlyMap<EnvironmentId, Pick<EnvironmentPresentation, "connection" | "serverConfig">>
   >;
+  readonly keyboardLayoutIdAtom: Atom.Atom<KeyboardLayoutId>;
 }) {
   // Selected before merging, so unrelated config updates keep the merged array.
   const customAtom = Atom.make((get) => {
@@ -132,8 +136,9 @@ export function createShortcutKeybindingsAtom(input: {
     const environments = [...get(input.environmentsAtom).values()];
     return environments.find(isConnectedWithConfig)?.serverConfig?.keybindings ?? null;
   });
+  const mergedAtom = Atom.make((get) => mergeWithDefaultKeybindings(get(customAtom) ?? []));
   return Atom.make((get): ServerConfig["keybindings"] =>
-    mergeWithDefaultKeybindings(get(customAtom) ?? []),
+    localizeKeybindings(get(mergedAtom), getKeyboardLayout(get(input.keyboardLayoutIdAtom))),
   );
 }
 
@@ -164,6 +169,7 @@ export const primaryServerKeybindingsAtom = createShortcutKeybindingsAtom({
   primaryEnvironmentIdAtom,
   primaryConfigAtom: primaryServerConfigAtom,
   environmentsAtom: environmentConnectionsAtom,
+  keyboardLayoutIdAtom: selectedKeyboardLayoutIdAtom,
 }).pipe(Atom.withLabel("web-primary-server-keybindings"));
 
 export const primaryServerAvailableEditorsAtom = Atom.make(

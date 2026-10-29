@@ -4,11 +4,13 @@ import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import { getKeyboardLayout, localizeKeybindings } from "@t3tools/shared/keyboardLayout";
 
 import {
   type KeybindingCommand,
   type KeybindingShortcut,
   type KeybindingWhenNode,
+  type KeyboardLayoutId,
   type ResolvedKeybindingsConfig,
 } from "@t3tools/contracts";
 import {
@@ -634,6 +636,23 @@ describe("resolveShortcutCommand", () => {
         platform: "MacIntel",
         context: { terminalFocus: true },
       }),
+    );
+  });
+
+  it("labels localized bracket shortcuts with the selected layout's legend", () => {
+    const localized = (id: KeyboardLayoutId) =>
+      localizeKeybindings(DEFAULT_RESOLVED_KEYBINDINGS, getKeyboardLayout(id));
+    const german = localized("german");
+    assert.strictEqual(shortcutLabelForCommand(german, "navigation.back", "MacIntel"), "⌘Ö");
+    assert.strictEqual(shortcutLabelForCommand(german, "thread.next", "MacIntel"), "⇧⌘Ä");
+    assert.strictEqual(shortcutLabelForCommand(german, "navigation.back", "Win32"), "Ctrl+Ö");
+    assert.strictEqual(
+      shortcutLabelForCommand(localized("french"), "thread.next", "MacIntel"),
+      "⇧⌘$",
+    );
+    assert.strictEqual(
+      shortcutLabelForCommand(localized("generic"), "navigation.forward", "MacIntel"),
+      "⌘]",
     );
   });
 

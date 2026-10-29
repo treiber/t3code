@@ -741,6 +741,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/keybindings",
     searchTerms: ["keyboard shortcuts hotkeys commands bindings json"],
   },
+  {
+    id: "keyboard-layout",
+    title: "Keyboard layout",
+    to: "/settings/keybindings",
+    searchTerms: ["non-us international german azerty qwertz iso shortcuts brackets"],
+  },
   ...KEYBINDING_SEARCH_ITEMS,
   {
     id: "snap-shot-enabled",

@@ -29,6 +29,7 @@ import {
   type ServerUpsertKeybindingInput,
 } from "@t3tools/contracts";
 import { mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
+import { getKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -37,7 +38,9 @@ import {
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
 import { formatShortcutLabel } from "../../keybindings";
-import { cn } from "../../lib/utils";
+import { useClientSettings } from "../../hooks/useSettings";
+import { cn, isMacPlatform } from "../../lib/utils";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { Badge } from "../ui/badge";
@@ -62,6 +65,7 @@ import {
   keybindingFromKeyboardEvent,
   parseWhenExpressionDraft,
   groupKeybindingRows,
+  shortcutToKeybindingInput,
   type KeybindingCommandOption,
   type KeybindingGroup,
   type KeybindingRow,
@@ -70,13 +74,42 @@ import {
   whenAstToExpression,
   whenNodeRemoveLabel,
 } from "./KeybindingsSettings.logic";
+import { KeyboardLayoutSettings } from "./KeyboardLayoutSettings";
+import {
+  eventKeyCodes,
+  hoveredKeyCodesAtom,
+  recordingKeyCodesAtom,
+  searchKeyCodes,
+  shortcutKeyCodes,
+} from "./KeyboardLayoutSettings.logic";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { keybindingSearchAnchorId, searchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAtomCommand } from "../../state/use-atom-command";
 
-function KeybindingPill({ value }: { value: string }) {
+function useSelectedKeyboardLayout() {
+  return getKeyboardLayout(useClientSettings((settings) => settings.keyboardLayout));
+}
+
+function showRecordingKeys(
+  event: Pick<globalThis.KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+) {
+  appAtomRegistry.set(recordingKeyCodesAtom, eventKeyCodes(event));
+}
+
+function showReleasedRecordingKeys(event: KeyboardEvent<HTMLInputElement>, isRecording: boolean) {
+  // After capture the chord stays on the drawing; while recording, show the modifiers still held.
+  if (!isRecording) return;
+  const { metaKey, ctrlKey, altKey, shiftKey } = event;
+  showRecordingKeys({ code: "", metaKey, ctrlKey, altKey, shiftKey });
+}
+
+function clearRecordingKeys() {
+  appAtomRegistry.set(recordingKeyCodesAtom, null);
+}
+
+function KeybindingPill({ value, keyLabel }: { value: string; keyLabel?: string | undefined }) {
   // Keys dedupe repeated parts; a literal "+" in a shortcut splits into empty strings.
   const seenParts = new Map<string, number>();
   const parts = value.split("+").map((part) => {
@@ -86,23 +119,25 @@ function KeybindingPill({ value }: { value: string }) {
   });
   return (
     <KbdGroup>
-      {parts.map(({ part, key }) => (
+      {parts.map(({ part, key }, index) => (
         <Kbd key={key}>
-          {part === "mod"
-            ? navigator.platform.toLowerCase().includes("mac")
-              ? "⌘"
-              : "Ctrl"
-            : part === "shift"
-              ? "⇧"
-              : part === "alt"
-                ? navigator.platform.toLowerCase().includes("mac")
-                  ? "⌥"
-                  : "Alt"
-                : part === "ctrl"
-                  ? "⌃"
-                  : part.length === 1
-                    ? part.toUpperCase()
-                    : part}
+          {keyLabel !== undefined && index === parts.length - 1
+            ? keyLabel
+            : part === "mod"
+              ? navigator.platform.toLowerCase().includes("mac")
+                ? "⌘"
+                : "Ctrl"
+              : part === "shift"
+                ? "⇧"
+                : part === "alt"
+                  ? navigator.platform.toLowerCase().includes("mac")
+                    ? "⌥"
+                    : "Alt"
+                  : part === "ctrl"
+                    ? "⌃"
+                    : part.length === 1
+                      ? part.toUpperCase()
+                      : part}
         </Kbd>
       ))}
     </KbdGroup>
@@ -724,6 +759,7 @@ function useKeybindingRowEditor({
     rowId: row.id,
     key: keyDraft,
     when: whenDraftExpression,
+    layout: useSelectedKeyboardLayout(),
   });
 
   const save = () => {
@@ -739,9 +775,11 @@ function useKeybindingRowEditor({
     if (event.key === "Tab" && !isRecording) return;
     event.preventDefault();
     if (event.key === "Escape") {
+      clearRecordingKeys();
       setDraft({ keyDraft: row.key, isRecording: false });
       return;
     }
+    showRecordingKeys(event.nativeEvent);
     const next = keybindingFromKeyboardEvent(event.nativeEvent, navigator.platform, {
       layoutCharacter: true,
     });
@@ -809,13 +847,16 @@ function KeybindingKeyControl({
         <button
           type="button"
           onClick={() => setDraft({ isRecording: true })}
-          aria-label={`Edit shortcut for ${commandLabel(row.command)}: ${formatShortcutLabel(row.binding.shortcut)}`}
+          aria-label={`Edit shortcut for ${commandLabel(row.command)}: ${formatShortcutLabel(row.displayShortcut)}`}
           className={cn(
             "inline-flex h-8 cursor-pointer items-center rounded-md border border-transparent px-1.5 sm:h-7 outline-none transition-colors hover:border-border/70 hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/24",
             pillClassName,
           )}
         >
-          <KeybindingPill value={row.key} />
+          <KeybindingPill
+            value={shortcutToKeybindingInput(row.displayShortcut)}
+            keyLabel={row.displayShortcut.keyLabel}
+          />
         </button>
       ) : (
         <Input
@@ -827,10 +868,17 @@ function KeybindingKeyControl({
           size="sm"
           font="mono"
           className="w-44"
-          onFocus={() => setDraft({ isRecording: true })}
-          onBlur={() => setDraft({ isRecording: false })}
+          onFocus={() => {
+            appAtomRegistry.set(recordingKeyCodesAtom, []);
+            setDraft({ isRecording: true });
+          }}
+          onBlur={() => {
+            clearRecordingKeys();
+            setDraft({ isRecording: false });
+          }}
           onChange={(event) => setDraft({ keyDraft: event.currentTarget.value })}
           onKeyDown={captureKeybinding}
+          onKeyUp={(event) => showReleasedRecordingKeys(event, isRecording)}
         />
       )}
     </>
@@ -986,11 +1034,19 @@ function KeybindingHoverRowMenu(props: {
 function KeybindingSettingsRow(props: KeybindingRowProps) {
   const { row, isSaving, anchorId, allRows, variables, onSave, onReset, onRemove } = props;
   const editor = useKeybindingRowEditor({ row, allRows, onSave });
+  const layout = useSelectedKeyboardLayout();
 
   return (
     <SettingsRow
       id={anchorId}
       className="group/row rounded-none"
+      onMouseEnter={() =>
+        appAtomRegistry.set(
+          hoveredKeyCodesAtom,
+          shortcutKeyCodes(row.binding.shortcut, layout, isMacPlatform(navigator.platform)),
+        )
+      }
+      onMouseLeave={() => appAtomRegistry.set(hoveredKeyCodesAtom, null)}
       title={<KeybindingRowTitle row={row} />}
       description={<KeybindingRowWhen row={row} editor={editor} variables={variables} />}
       control={
@@ -1034,6 +1090,7 @@ function useNewKeybindingDraft({
     rowId: "new",
     key: keyDraft,
     when: whenDraftExpression,
+    layout: useSelectedKeyboardLayout(),
   });
   const commandLabelText = commandDraft ? commandLabel(commandDraft) : "new keybinding";
   const canSave = Boolean(commandDraft) && keyDraft.trim().length > 0 && isWhenDraftValid;
@@ -1051,9 +1108,11 @@ function useNewKeybindingDraft({
     if (event.key === "Tab" && !isRecording) return;
     event.preventDefault();
     if (event.key === "Escape") {
+      clearRecordingKeys();
       setDraft({ keyDraft: "", isRecording: false });
       return;
     }
+    showRecordingKeys(event.nativeEvent);
     const next = keybindingFromKeyboardEvent(event.nativeEvent, navigator.platform, {
       layoutCharacter: true,
     });
@@ -1135,10 +1194,17 @@ function NewKeybindingKeyInput({
       size="sm"
       font="mono"
       className={className}
-      onFocus={() => draft.setDraft({ isRecording: true })}
-      onBlur={() => draft.setDraft({ isRecording: false })}
+      onFocus={() => {
+        appAtomRegistry.set(recordingKeyCodesAtom, []);
+        draft.setDraft({ isRecording: true });
+      }}
+      onBlur={() => {
+        clearRecordingKeys();
+        draft.setDraft({ isRecording: false });
+      }}
       onChange={(event) => draft.setDraft({ keyDraft: event.currentTarget.value })}
       onKeyDown={draft.captureKeybinding}
+      onKeyUp={(event) => showReleasedRecordingKeys(event, draft.isRecording)}
     />
   );
 }
@@ -1282,7 +1348,7 @@ function useKeybindingCatalog() {
   const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   return {
     commandOptions: buildKeybindingCommandOptions(merged),
-    allRows: buildKeybindingRows(merged),
+    allRows: buildKeybindingRows(merged, useSelectedKeyboardLayout()),
   };
 }
 
@@ -1321,7 +1387,19 @@ export function KeybindingsSettingsPanel() {
   }
   const whenVariables = buildWhenVariableOptions();
   const { commandOptions, allRows } = useKeybindingCatalog();
-  const rows = filterKeybindingRows(allRows, query);
+  // The hovered row may leave the filtered list without a mouseleave.
+  const search = (next: string) => {
+    appAtomRegistry.set(hoveredKeyCodesAtom, null);
+    setQuery(next);
+  };
+  const keyboardLayout = useSelectedKeyboardLayout();
+  const rows = filterKeybindingRows(allRows, query, keyboardLayout);
+  const mac = isMacPlatform(navigator.platform);
+  const [onlyRow] = rows;
+  const searchHighlight =
+    query.trim().length > 0 && rows.length === 1 && onlyRow
+      ? shortcutKeyCodes(onlyRow.binding.shortcut, keyboardLayout, mac)
+      : searchKeyCodes(query, keyboardLayout, mac);
   const groups = groupKeybindingRows(rows);
   const anchorIds = keybindingAnchorIds(rows);
 
@@ -1442,12 +1520,19 @@ export function KeybindingsSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <KeyboardLayoutSettings
+        searchHighlight={searchHighlight}
+        onSearchKey={(next) => {
+          search(next);
+          searchInputRef.current?.focus();
+        }}
+      />
       <SettingsSection
         {...searchableSetting("keybindings")}
         headerAction={!isElectron ? <BrowserKeybindingNotice /> : null}
       >
         <div className="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
-          <KeybindingsSearchInput query={query} onChange={setQuery} inputRef={searchInputRef} />
+          <KeybindingsSearchInput query={query} onChange={search} inputRef={searchInputRef} />
           <Button
             type="button"
             variant="outline"

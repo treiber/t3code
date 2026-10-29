@@ -18,6 +18,7 @@ import {
   type ShortcutEventLike,
   type ShortcutModifierStateLike,
 } from "@t3tools/shared/keybindings";
+import type { LocalizedKeybindingShortcut } from "@t3tools/shared/keyboardLayout";
 import { isElectron } from "./env";
 import { projectScriptIdFromCommand } from "./projectScripts";
 
@@ -217,10 +218,10 @@ export function formatShortcutKeyLabel(key: string): string {
 }
 
 export function formatShortcutLabel(
-  shortcut: KeybindingShortcut,
+  shortcut: LocalizedKeybindingShortcut,
   platform = navigator.platform,
 ): string {
-  const keyLabel = formatShortcutKeyLabel(shortcut.key);
+  const keyLabel = shortcut.keyLabel ?? formatShortcutKeyLabel(shortcut.key);
   const useMetaForMod = isMacPlatform(platform);
   const showMeta = shortcut.metaKey || (shortcut.modKey && useMetaForMod);
   const showCtrl = shortcut.ctrlKey || (shortcut.modKey && !useMetaForMod);

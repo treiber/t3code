@@ -38,6 +38,7 @@ import {
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
 import { startThreadVisitedMigration } from "./hooks/useThreadVisitedMigration";
 import { installDesktopPasteAsText } from "./lib/desktopPasteAsText";
+import { detectedKeyboardLayoutAtom, selectedKeyboardLayoutIdAtom } from "./lib/keyboardLayout";
 import {
   syncDocumentElectronPlatformClasses,
   syncDocumentWindowControlsOverlayClass,
@@ -103,6 +104,15 @@ function startClientAppearance(): void {
   apply();
 }
 
+function startKeyboardLayoutSelection(): void {
+  const apply = () =>
+    appAtomRegistry.set(selectedKeyboardLayoutIdAtom, getClientSettings().keyboardLayout);
+  subscribeClientSettings(apply);
+  apply();
+  // Detection is async; reading it at startup keeps Settings from popping in the callout later.
+  appAtomRegistry.get(detectedKeyboardLayoutAtom);
+}
+
 function startDocumentTitle(): void {
   appAtomRegistry.subscribe(
     primaryServerConfigAtom,
@@ -166,6 +176,7 @@ export function startAppServices(): AppRouter {
   installDesktopPasteAsText(window.desktopBridge, window);
 
   startClientAppearance();
+  startKeyboardLayoutSelection();
   startDocumentTitle();
   startEnvironmentThemeRepaint();
   startBrowserChromeThemeSync(router);

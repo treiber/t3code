@@ -67,10 +67,13 @@ const soleThreadAtom = Atom.make((get) => {
 export function FirstRunGate({
   enabled,
   hostedStatic,
+  afterFirstRun,
   children,
 }: {
   readonly enabled: boolean;
   readonly hostedStatic: boolean;
+  /** Rendered only once setup is finished or skipped, never over the welcome wizard. */
+  readonly afterFirstRun?: React.ReactNode;
   readonly children: React.ReactNode;
 }) {
   const navigate = useNavigate();
@@ -177,7 +180,12 @@ export function FirstRunGate({
   if (decision !== "app") {
     return stalled ? <FirstRunRecovery reason="connection" /> : null;
   }
-  return children;
+  return (
+    <>
+      {children}
+      {afterFirstRun}
+    </>
+  );
 }
 
 function FirstRunRecovery({

@@ -1,5 +1,10 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { EnvironmentId, type KeybindingRule, type ServerConfig } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type KeybindingRule,
+  type KeyboardLayoutId,
+  type ServerConfig,
+} from "@t3tools/contracts";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -38,10 +43,12 @@ function makeHarness(input: {
   const environmentsAtom = Atom.make<ReadonlyMap<EnvironmentId, Environment>>(
     new Map(input.environments ?? []),
   );
+  const keyboardLayoutIdAtom = Atom.make<KeyboardLayoutId>("generic");
   const keybindingsAtom = createShortcutKeybindingsAtom({
     primaryEnvironmentIdAtom,
     primaryConfigAtom,
     environmentsAtom,
+    keyboardLayoutIdAtom,
   });
   const registry = AtomRegistry.make();
   registries.push(registry);
